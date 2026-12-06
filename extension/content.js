@@ -325,13 +325,13 @@ function sourceSummary(result) {
     const s = c.number_check?.source;
     if (s in counts) counts[s] += 1;
   }
-  const n = (k) => `${counts[k]} statement${counts[k] > 1 ? "s" : ""} with numbers`;
+  const subject = (k) => `${counts[k]} statement${counts[k] > 1 ? "s" : ""} with ${counts[k] > 1 ? "numbers" : "a number"}`;
   const parts = [];
-  if (counts.found) parts.push(`${n("found")} found on the cited page ✓`);
-  if (counts.not_found) parts.push(`${n("not_found")} not found on the cited page ✗`);
-  if (counts.unreachable) parts.push(`${n("unreachable")} on pages that couldn't be opened`);
-  if (counts.named) parts.push(`${n("named")} named a source, but there was no link to open`);
-  if (counts.none) parts.push(`${n("none")} with no source`);
+  if (counts.found) parts.push(`${subject("found")}: found on the cited page ✓`);
+  if (counts.not_found) parts.push(`${subject("not_found")}: not found on the cited page ✗`);
+  if (counts.unreachable) parts.push(`${subject("unreachable")}: the cited page couldn't be opened`);
+  if (counts.named) parts.push(`${subject("named")}: source named, but no link to open`);
+  if (counts.none) parts.push(`${subject("none")}: no source`);
   return parts.length ? ` ${parts.join("; ")}.` : "";
 }
 
@@ -448,7 +448,7 @@ function keyWords(claim) {
       const quote = (e.quote ?? "").trim();
       if (e.source !== "response" || !quote) continue;
       const key = byQuote.get(quote.toLowerCase()) ?? { quote, reasons: [] };
-      key.reasons.push(`${criterionLabel(cid)}: ${d.reasoning}`);
+      key.reasons.push(criterionLabel(cid));
       byQuote.set(quote.toLowerCase(), key);
     }
   }
@@ -510,7 +510,9 @@ function claimMark(claim) {
 function keyMark(key) {
   const mark = makeEl("mark", `gisun-flag gisun-key gisun-key-${key.claim.score.risk}`);
   mark.dataset.gisunClaim = key.claim.claim_id;
-  mark.dataset.gisunLabel = key.reasons.join(" ");
+  // hover = the short name of the problem; the reasoning is in the click panel
+  const risk = key.claim.score.risk;
+  mark.dataset.gisunLabel = `${risk[0].toUpperCase()}${risk.slice(1)} risk: ${[...new Set(key.reasons)].join("; ")}.`;
   return mark;
 }
 
@@ -638,12 +640,12 @@ function setupClaimDetails() {
 // Risk level, the problems found (with any source quotes), what was fine and what couldn't be checked
 function renderDeepResult(panel, claim, result) {
   const footer = makeEl("p", "gisun-deep-meta", result.model && result.agent_share
-    ? `Checked by ${result.model} (${result.mode} mode).`
-    : `The agents didn't finish this check (${result.mode} mode).`);
+    ? `Checked by ${String(result.model).split("/").pop()}.`
+    : "The agents didn't finish this check.");
 
   const { risk, unverified } = claim.score;
   const heading = makeEl("p", `gisun-deep-risk gisun-deep-${risk}`,
-    `${risk[0].toUpperCase()}${risk.slice(1)} risk${unverified ? ", unverified number" : ""}`);
+    `${risk[0].toUpperCase()}${risk.slice(1)} risk${unverified ? ": the number couldn't be verified" : ""}`);
   const entries = Object.entries(claim.criteria);
   // new Set: in general mode C3 and C4 have the same name, so it is listed once
   const labelsWhere = (decision) => [...new Set(entries.filter(([, d]) => d.decision === decision).map(([cid]) => criterionLabel(cid)))];
@@ -694,7 +696,7 @@ const OFFICIAL_TEXT = {
   matches: "✓ matches the official figure",
   conflicts: "✗ conflicts with the official figure",
   unverifiable: "couldn't be checked against official data",
-  not_checked: "not checked (C2 checks single official figures, not changes or comparisons)",
+  not_checked: "no single official figure to compare with",
 };
 
 function numberCheckLines(claim) {
@@ -704,6 +706,7 @@ function numberCheckLines(claim) {
   const listed = nc.scope === "answer";
   const sourceText = listed && SOURCE_TEXT_LISTED[nc.source] ? SOURCE_TEXT_LISTED[nc.source] : SOURCE_TEXT[nc.source] ?? nc.source;
   const source = makeEl("div", "", `Source: ${sourceText}`);
+  let rows = 0;
   const pages = (claim.citation_check?.pages ?? []).map((p) => p.url);
   for (const url of pages.length ? pages : claim.citations ?? []) {
     const link = makeEl("a", "gisun-cite-link", new URL(url).hostname);
@@ -713,15 +716,19 @@ function numberCheckLines(claim) {
     source.appendChild(document.createTextNode(" "));
     source.appendChild(link);
   }
-  box.appendChild(source);
+  // "no source given" is already said in the reason below, and "no official figure" says nothing new
+  if (nc.source !== "none") { box.appendChild(source); rows += 1; }
   const failed = (claim.citation_check?.pages ?? []).filter((p) => !p.read);
   if (failed.length && nc.source !== "found") {
     box.appendChild(makeEl("div", "gisun-deep-meta",
       failed.map((p) => `${new URL(p.url).hostname}: ${p.why ?? p.reason}`).join("; ")));
   }
-  box.appendChild(makeEl("div", "", `Official data: ${OFFICIAL_TEXT[nc.official] ?? nc.official}`));
-  if (nc.warn) box.appendChild(makeEl("div", "gisun-deep-meta", "Check this number yourself before relying on it."));
-  return box;
+  if (nc.official === "matches" || nc.official === "conflicts") {
+    box.appendChild(makeEl("div", "", `Official data: ${OFFICIAL_TEXT[nc.official]}`));
+    rows += 1;
+  }
+  if (nc.warn) { box.appendChild(makeEl("div", "gisun-deep-meta", "Check this number yourself before relying on it.")); rows += 1; }
+  return rows ? box : null;
 }
 
 // One panel at a time, placed under the clicked highlight and kept inside the window
