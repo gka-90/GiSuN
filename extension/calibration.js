@@ -82,7 +82,7 @@ function showCalibration() {
 
   skip.addEventListener("click", () => {
     // skipping tells us nothing about how the user reads, so our rules aren't applied (general mode)
-    chrome.storage.local.set({ c34QuizDone: true, c34Mode: "general", c34Answers: null }, () => overlay.remove());
+    chrome.storage.local.set({ c34QuizDone: true, c34Mode: "general", c34Answers: null }, () => { overlay.remove(); maybeShowTips(); });
   });
   modal.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -93,7 +93,7 @@ function showCalibration() {
     }
     const mode = decideC34Mode(answers);
     chrome.storage.local.set({ c34QuizDone: true, c34Mode: mode, c34Answers: answers }, () => {
-      showCalibrationResult(modal, answers, mode, () => overlay.remove());
+      showCalibrationResult(modal, answers, mode, () => { overlay.remove(); maybeShowTips(); });
     });
   });
 
@@ -128,6 +128,34 @@ function showCalibrationResult(modal, answers, mode, close) {
   done.focus();
 }
 
+// After the quiz: one screen on how to get the most out of GiSuN. Shown once (tipsSeen).
+// To see it again: chrome.storage.local.remove("tipsSeen") in the service worker console.
+function showTips() {
+  const overlay = makeEl("div", "gisun-gate-overlay");
+  const modal = makeEl("div", "gisun-modal gisun-gate gisun-tips");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  const title = makeEl("h2", "", "Get better checks: ask for plain-text sources");
+  const intro = makeEl("p", "", "GiSuN can open the pages and PDFs an answer links to and look for its numbers there. " +
+    "But ChatGPT's small citation chips hide their links, so GiSuN can't open them.");
+  const how = makeEl("p", "", "Add this to the end of your question:");
+  const phrase = makeEl("p", "gisun-tips-phrase", "Include the full source URLs as plain text at the end.");
+  const then = makeEl("p", "", "Then click \u201cCheck this answer with GiSuN\u201d (or press Option+Shift+G).");
+  const ok = makeEl("button", "gisun-modal-ok", "Got it");
+  ok.type = "button";
+  ok.addEventListener("click", () => chrome.storage.local.set({ tipsSeen: true }, () => overlay.remove()));
+  modal.append(title, intro, how, phrase, then, ok);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  ok.focus();
+}
+
+function maybeShowTips() {
+  chrome.storage.local.get({ c34QuizDone: false, tipsSeen: false }, ({ c34QuizDone, tipsSeen }) => {
+    if (c34QuizDone && !tipsSeen && !document.querySelector(".gisun-tips")) showTips();
+  });
+}
+
 // Called by gate.js right after the access question is passed, and on every page load
 function maybeShowCalibration() {
   chrome.storage.local.get({ isPassed: false, c34QuizDone: false }, ({ isPassed, c34QuizDone }) => {
@@ -139,4 +167,5 @@ if (typeof module !== "undefined") {
   module.exports = { decideC34Mode, CALIBRATION_SENTENCES }; // for tests/test_calibration.js (Node)
 } else {
   maybeShowCalibration();
+  maybeShowTips();
 }

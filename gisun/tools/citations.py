@@ -142,6 +142,22 @@ def single_answer_source(sentences: list[str], citations: list[dict]) -> str | N
     return "Source: " + "; ".join(dict.fromkeys(names))
 
 
+def trailing_chip_source(text: str, sentences: list[str], citations: list[dict]) -> str | None:
+    """ChatGPT often cites with one chip at the very end of the answer, not after every sentence.
+    When every chip sits in the last two sentences, the answer cites that source for the answer
+    as a whole, so read it like a source list (labeling rule, C1). A chip earlier in the answer
+    means the answer cites sentence by sentence: nothing is spread to the other sentences."""
+    chips = [(str(c["chip"]), c["offset"]) for c in citations or []
+             if c.get("chip") and isinstance(c.get("offset"), int)]
+    starts = [a for a, _b in _sentence_spans(text, sentences) if a >= 0]
+    if not chips or not starts:
+        return None
+    tail_start = starts[-2] if len(starts) >= 2 else starts[0]
+    if any(at < tail_start for _label, at in chips):
+        return None
+    return "Source: " + "; ".join(dict.fromkeys(label for label, _at in chips))
+
+
 # ---- pages -> text -------------------------------------------------------------------------
 
 def prime(citations: list[dict]) -> None:
@@ -255,12 +271,28 @@ def _parse(token: str) -> tuple[float, int] | None:
         return None
 
 
+SCALES = {"thousand": 3, "million": 6, "billion": 9, "trillion": 12}
+SCALED = re.compile(r"(" + NUMBER.pattern + r")\s*(thousand|million|billion|trillion)\b", re.I)
+RATIO = re.compile(r"^\s*(\d+)\s+(?:in|out of)\s+(\d+)\s*$", re.I)
+
+
 def numbers_on_page(text: str) -> list[float]:
-    return [v for tok in NUMBER.findall(text) if (p := _parse(tok)) for v in [p[0]]]
+    """Every number on the page; '42.8 million' also counts as 42,800,000."""
+    plain = [v for tok in NUMBER.findall(text) if (p := _parse(tok)) for v in [p[0]]]
+    scaled = [p[0] * 10 ** SCALES[w.lower()] for tok, w in SCALED.findall(text) if (p := _parse(tok))]
+    return plain + scaled
 
 
 def claim_numbers(value: str) -> list[tuple[float, int]]:
-    """The numbers in a flagged value: '4.3%' -> [(4.3, 1)]; '$2.3M' -> [(2.3, 1)]."""
+    """The numbers in a flagged value: '4.3%' -> [(4.3, 1)]; '$2.3M' -> [(2.3, 1)].
+    A number with a scale word is compared at that scale: '43 million' -> (43000000.0, -6), so a
+    stray '43' on the page doesn't count. A ratio ('1 in 6') is matched as a phrase in check_claim."""
+    if RATIO.match(value or ""):
+        return []
+    m = SCALED.search(value or "")
+    if m and (p := _parse(m.group(1))):
+        k = SCALES[m.group(2).lower()]
+        return [(p[0] * 10 ** k, p[1] - k)]
     return [p for tok in NUMBER.findall(value or "") if (p := _parse(tok))]
 
 
@@ -287,7 +319,8 @@ def check_claim(claim: dict, fetch=fetch_text) -> dict | None:
     values = [v for v in dict.fromkeys(claim.get("checkable_values") or claim.get("stat_values") or [])
               if not is_date(v)]
     numbers = [(v, n) for v in values for n in claim_numbers(v)]
-    if not numbers:
+    ratios = [v for v in values if RATIO.match(v)]
+    if not numbers and not ratios:
         return None
     urls, scope = claim.get("citations") or [], "sentence"
     if not urls and claim.get("answer_links"):
@@ -302,11 +335,12 @@ def check_claim(claim: dict, fetch=fetch_text) -> dict | None:
             continue
         on_page = numbers_on_page(page["text"])
         hits = [v for v, n in numbers if appears(n, on_page)]
+        hits += [v for v in ratios if re.search(r"\b" + r"\s+".join(map(re.escape, v.split())) + r"\b", page["text"], re.I)]
         found.update(hits)
         pages.append({"url": url, "read": True, "found": hits})
     if not any(p["read"] for p in pages):
         status = "unreachable"
-    elif all(v in found for v, _ in numbers):
+    elif all(v in found for v, _ in numbers) and all(v in found for v in ratios):
         status = "found"
     else:
         status = "not_found"

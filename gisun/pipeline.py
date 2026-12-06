@@ -46,7 +46,8 @@ from gisun.agents.plan import plan
 from gisun.agents.task import run_task
 from gisun.criteria import C34_MODES, CRITERIA, PHASES
 from gisun.tools.attribution import find_attribution
-from gisun.tools.citations import attach_citations, check_claim, number_check, prime, single_answer_source
+from gisun.tools.citations import (attach_citations, check_claim, number_check, prime, single_answer_source,
+                                   trailing_chip_source)
 from gisun.preprocess import match_claim, preprocess
 from gisun.scoring import score_claim, score_response
 
@@ -187,7 +188,8 @@ def run(text: str, question: str = "", mode: str = "full", keep_trace: bool = Tr
             if not claim["attribution_nearby"]["names_specific_source"]:
                 claim["attribution_nearby"] = find_attribution(line)
     # an answer with exactly one source cites it for every number (labeling rules, C1)
-    if only := single_answer_source(ctx.sentences, citations or []):
+    if only := single_answer_source(ctx.sentences, citations or []) or \
+            trailing_chip_source(text, ctx.sentences, citations or []):
         for claim in ctx.claims:
             claim["answer_sources"] = only
             if claim["sentence"].strip() != only and only not in claim["context_before"]:

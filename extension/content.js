@@ -33,6 +33,15 @@ const CRITERION_LABELS = {
   C5: "Vague source (\"experts say\")",
   C6: "Cause and effect without evidence",
 };
+// The same checks said the positive way, for "Checked and fine: ..."
+const FINE_LABELS = {
+  C1: "the number has a source",
+  C2: "matches official data",
+  C3: "neutral wording",
+  C4: "not a sweeping generalization",
+  C5: "the source is specific",
+  C6: "no unsupported cause",
+};
 // General C3/C4 mode (calibration.js: quiz skipped or answered differently from us): C3 and C4
 // are one "worth checking" flag, not two named problems
 const GENERAL_C34_LABEL = "Worth checking: this sentence may be slanted or too sweeping";
@@ -311,9 +320,12 @@ function summaryMessage(flagged, result) {
   const how = !result.model || result.agent_share === 0 ? " (no model was reachable, so the claims could not be checked)"
     : result.agent_share === null ? " (the AI planner found nothing that needed checking)" : "";
   const sources = sourceSummary(result);
-  if (!flagged.length) return `GiSuN checked this answer: no claims flagged${how}.${sources}`;
+  const misses = flagged.filter((c) => c.score.risk === "low").length;
+  const risky = flagged.length - misses;
+  const missNote = misses ? " The dashed underline marks the number not found on its cited page; click it for details." : "";
+  if (!risky) return `GiSuN checked this answer: no claims flagged${how}.${sources}${missNote}`;
   const high = flagged.filter((c) => c.score.risk === "high").length;
-  return `GiSuN: ${flagged.length} claim${flagged.length > 1 ? "s" : ""} worth checking` +
+  return `GiSuN: ${risky} claim${risky > 1 ? "s" : ""} worth checking` +
     `${high ? ` (${high} high risk)` : ""}${how}. Hover a highlight for the reasons, click it for details.${sources}`;
 }
 
@@ -321,16 +333,23 @@ function summaryMessage(flagged, result) {
 // " 2 numbers found on the cited sources ✓" / " 4 numbers name a source, but there was no link to open."
 function sourceSummary(result) {
   const counts = { found: 0, not_found: 0, unreachable: 0, named: 0, none: 0 };
+  const hosts = { found: new Set(), not_found: new Set() };  // which pages: where it was found / where we looked
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
   for (const c of result.claims || []) {
     const s = c.number_check?.source;
     if (s in counts) counts[s] += 1;
+    for (const p of c.citation_check?.pages ?? []) {
+      if (s === "found" && p.found?.length) hosts.found.add(host(p.url));
+      if (s === "not_found" && p.read) hosts.not_found.add(host(p.url));
+    }
   }
+  const on = (k) => (hosts[k].size ? ` (${[...hosts[k]].join(", ")})` : "");
   const subject = (k) => `${counts[k]} statement${counts[k] > 1 ? "s" : ""} with ${counts[k] > 1 ? "numbers" : "a number"}`;
   const parts = [];
-  if (counts.found) parts.push(`${subject("found")}: found on the cited page ✓`);
-  if (counts.not_found) parts.push(`${subject("not_found")}: not found on the cited page ✗`);
+  if (counts.found) parts.push(`${subject("found")}: found on the cited page${on("found")} ✓`);
+  if (counts.not_found) parts.push(`${subject("not_found")}: not found on the cited pages${on("not_found")} ✗`);
   if (counts.unreachable) parts.push(`${subject("unreachable")}: the cited page couldn't be opened`);
-  if (counts.named) parts.push(`${subject("named")}: source named, but no link to open`);
+  if (counts.named) parts.push(`${subject("named")}: cited by a ChatGPT source chip, whose link GiSuN can't open. Tip: ask ChatGPT to "include the full source URLs as plain text at the end" so GiSuN can check the numbers on those pages`);
   if (counts.none) parts.push(`${subject("none")}: no source`);
   return parts.length ? ` ${parts.join("; ")}.` : "";
 }
@@ -414,7 +433,9 @@ function render_claims(container, result) {
     if (start < 0) start = text.indexOf(claim.sentence);
     if (start < 0) continue;
     cursor = start + claim.sentence.length;
-    if (HIGHLIGHT_RISKS.has(claim.score.risk)) placed.push({ claim, start, end: cursor });
+    // also underline a low-risk number the cited page doesn't contain, so the user can see which one it is
+    const pageMiss = claim.number_check?.source === "not_found";
+    if (HIGHLIGHT_RISKS.has(claim.score.risk) || pageMiss) placed.push({ claim, start, end: cursor });
   }
 
   // 1) Underline each flagged sentence. Last first, so splitting text nodes doesn't move
@@ -500,7 +521,8 @@ function clearHighlights(container) {
 
 // A flagged claim sentence (underlined in its risk colour)
 function claimMark(claim) {
-  const mark = makeEl("mark", `gisun-claim gisun-claim-${claim.score.risk}`);
+  const pageMiss = claim.score.risk === "low" && claim.number_check?.source === "not_found";
+  const mark = makeEl("mark", `gisun-claim gisun-claim-${pageMiss ? "pagemiss" : claim.score.risk}`);
   mark.dataset.gisunClaim = claim.claim_id;
   mark.dataset.gisunLabel = claimLabel(claim);
   return mark;
@@ -529,6 +551,9 @@ function claimLabel(claim) {
     .filter(([, d]) => d.decision === "met")
     .map(([cid]) => criterionLabel(cid));
   const risk = claim.score.risk;
+  if (risk === "low" && claim.number_check?.source === "not_found") {
+    return "Number not found on the cited page: check it there yourself.";
+  }
   // new Set: in general mode C3 and C4 have the same name, so it is listed once
   return `${risk[0].toUpperCase()}${risk.slice(1)} risk: ${[...new Set(problems)].join("; ")}.`;
 }
@@ -650,7 +675,7 @@ function renderDeepResult(panel, claim, result) {
   // new Set: in general mode C3 and C4 have the same name, so it is listed once
   const labelsWhere = (decision) => [...new Set(entries.filter(([, d]) => d.decision === decision).map(([cid]) => criterionLabel(cid)))];
   const problems = entries.filter(([, d]) => d.decision === "met");
-  const fine = labelsWhere("not_met");
+  const fine = [...new Set(entries.filter(([, d]) => d.decision === "not_met").map(([cid]) => FINE_LABELS[cid] ?? criterionLabel(cid)))];
   const unknown = labelsWhere("undetermined");
 
   const list = makeEl("ul", "gisun-deep-list");
@@ -683,7 +708,7 @@ const SOURCE_TEXT = {
   found: "✓ found on the cited page",
   not_found: "✗ not found on the cited page",
   unreachable: "the cited page couldn't be opened",
-  named: "a source is named, but there is no link to open",
+  named: "cited by a ChatGPT source chip, whose link GiSuN can't open. Tip: ask ChatGPT to \"include the full source URLs as plain text at the end\", then check again",
   none: "no source given",
 };
 // No link on the sentence itself: the numbers were looked for on the sources the answer lists

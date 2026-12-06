@@ -271,3 +271,20 @@ mark.gisun-key-high { background: rgba(229, 57, 53, 0.18); }
 /* Older answers in a conversation are checked on request */
 .gisun-check-btn { margin: 6px 0; padding: 4px 10px; border: 1px solid #c9d3e3; border-radius: 6px; background: #f6f8fc; color: #1a5fb4; font-size: 13px; cursor: pointer; }
 .gisun-check-btn:hover { background: #e8eef9; }
+
+.gisun-tips-phrase {
+  font-weight: 600;
+  background: #eef3fb;
+  border-left: 3px solid #3f6491;
+  padding: 8px 12px;
+  border-radius: 0;
+}
+
+/* a low-risk number its cited page doesn't contain: light, dashed, no fill */
+mark.gisun-claim-pagemiss {
+  background: transparent;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: #8a94a6;
+  text-underline-offset: 3px;
+}

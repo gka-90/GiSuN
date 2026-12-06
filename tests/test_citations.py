@@ -221,3 +221,42 @@ class TestDatesAreNotChecked(unittest.TestCase):
         self.assertFalse(is_date("4.3%"))
         claim = {"stat_values": ["November 20, 2026"], "citations": [{"url": "https://www.bls.gov/x"}]}
         self.assertIsNone(check_claim(claim, fetch=lambda u: self.fail("no page should be opened")))
+
+
+class TestTrailingChip(unittest.TestCase):
+    """One chip at the end of the answer is the answer's source; chips spread through it are not."""
+
+    TEXT = "About 44 million Americans have student loan debt. That's roughly 1 in 6 adults."
+    SENTENCES = ["About 44 million Americans have student loan debt.", "That's roughly 1 in 6 adults."]
+
+    def test_chip_at_the_end_covers_the_whole_answer(self):
+        from gisun.tools.citations import trailing_chip_source
+        chips = [{"chip": "Consumer Financial Protection Bureau", "offset": len(self.TEXT)}]
+        self.assertEqual(trailing_chip_source(self.TEXT, self.SENTENCES, chips),
+                         "Source: Consumer Financial Protection Bureau")
+
+    def test_chip_after_the_first_of_many_sentences_is_not_spread(self):
+        from gisun.tools.citations import trailing_chip_source
+        sentences = ["One 5% fact.", "Two 6% fact.", "Three 7% fact.", "Four 8% fact."]
+        text = " ".join(sentences)
+        self.assertIsNone(trailing_chip_source(text, sentences, [{"chip": "CDC", "offset": 13}]))
+
+    def test_no_chips_means_nothing(self):
+        from gisun.tools.citations import trailing_chip_source
+        self.assertIsNone(trailing_chip_source(self.TEXT, self.SENTENCES, []))
+
+
+class TestScaleAndRatio(unittest.TestCase):
+    """'43 million' must not match a stray '43', and '1 in 6' must not match any 1 and 6."""
+
+    def test_million_needs_the_scale(self):
+        self.assertEqual(claim_numbers("43 million"), [(43000000.0, -6)])
+        self.assertFalse(appears((43000000.0, -6), numbers_on_page("Table 43: 16 percent of adults")))
+        self.assertTrue(appears((43000000.0, -6), numbers_on_page("about 42.8 million borrowers")))
+        self.assertTrue(appears((42800000.0, -5), numbers_on_page("42,800,000 recipients")))
+
+    def test_ratio_is_a_phrase(self):
+        claim = {"checkable_values": ["1 in 6"], "citations": ["https://x.gov"]}
+        page = lambda text: (lambda url: {"ok": True, "text": text})
+        self.assertEqual(check_claim(claim, fetch=page("16 percent; figure 1; table 6"))["status"], "not_found")
+        self.assertEqual(check_claim(claim, fetch=page("Roughly 1 in 6 adults"))["status"], "found")
