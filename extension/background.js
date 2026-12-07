@@ -6,13 +6,19 @@ const BACKEND_URL = "http://localhost:8000";
 const PIPELINE_POLL_MS = 2000;
 const PIPELINE_TIMEOUT_MS = 4 * 60 * 1000; // a laptop model can take minutes on a long answer
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "verify") {
     verify(msg.text).then(sendResponse);
     return true;
   }
   if (msg.type === "pipeline") {
-    runPipeline(msg)
+    // sendResponse answers only once, so progress goes to the tab as separate messages
+    const report = (progress) => {
+      if (sender.tab?.id == null) return;
+      chrome.tabs.sendMessage(sender.tab.id, { type: "progress", requestId: msg.requestId, ...progress })
+        .catch(() => {}); // the tab may have been closed or reloaded
+    };
+    runPipeline(msg, report)
       .then((result) => sendResponse({ result }))
       .catch((err) => sendResponse({ error: err.message }));
     return true;
@@ -78,7 +84,8 @@ async function withPageText(citations) {
   });
 }
 
-async function runPipeline({ text, question, mode, c34Mode, citations }) {
+// report({done, total}): called when the backend's progress count changes; {done: null} = still planning
+async function runPipeline({ text, question, mode, c34Mode, citations }, report = () => {}) {
   citations = await withPageText(citations);
   const start = await fetch(`${BACKEND_URL}/pipeline`, {
     method: "POST",
@@ -90,12 +97,21 @@ async function runPipeline({ text, question, mode, c34Mode, citations }) {
   const { job_id: jobId } = await start.json();
 
   const deadline = Date.now() + PIPELINE_TIMEOUT_MS;
+  let lastProgress = "";
   while (Date.now() < deadline) {
     const res = await fetch(`${BACKEND_URL}/pipeline/${jobId}`);
     if (!res.ok) throw new Error(`backend returned HTTP ${res.status}`);
     const job = await res.json();
     if (job.status === "done") return job.result;
     if (job.status === "error") throw new Error(job.error);
+    // "progress" appears once the Plan agent has chosen the checks; before that the backend is still planning.
+    // Only send when it changed, so the note isn't rewritten every 2 seconds for nothing.
+    const progress = job.progress ? { done: job.progress.done, total: job.progress.total } : { done: null, total: null };
+    const key = JSON.stringify(progress);
+    if (key !== lastProgress) {
+      lastProgress = key;
+      report(progress);
+    }
     await new Promise((resolve) => setTimeout(resolve, PIPELINE_POLL_MS));
   }
   throw new Error("the deep check timed out");

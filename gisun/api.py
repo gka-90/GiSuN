@@ -7,6 +7,7 @@ Async endpoints for the extension. Add to server.py:
 POST /pipeline        {"text", "question", "mode", "c34_mode", "citations"} -> {"job_id"}  (returns immediately)
                       c34_mode: "strict" | "general", from the extension's C3/C4 quiz
 GET  /pipeline/{id}   -> {"status": "running" | "done" | "error", "result": ...}
+                      while running, once the plan is known: "progress": {"done": 9, "total": 15} (checks)
 Results are cached by (text, question, mode, c34_mode), so re-opening a response is instant.
 """
 
@@ -59,8 +60,15 @@ def _from_utf16(text: str, citations: list[dict]) -> list[dict]:
 
 
 def _work(job_id: str, req: PipelineRequest):
+    def progress(done: int, total: int):
+        # shown by the extension while it polls: "GiSuN is checking… 9 of 15 checks done"
+        job = _jobs.get(job_id)
+        if job and job.get("status") == "running":
+            job["progress"] = {"done": done, "total": total}
+
     try:
-        result = run(req.text, req.question, mode=req.mode, keep_trace=True, c34_mode=req.c34_mode, citations=_from_utf16(req.text, req.citations))
+        result = run(req.text, req.question, mode=req.mode, keep_trace=True, c34_mode=req.c34_mode,
+                     citations=_from_utf16(req.text, req.citations), on_progress=progress)
         result["flags"] = _to_utf16(req.text, result["flags"])
         _jobs[job_id] = {"status": "done", "result": result}
     except Exception as e:

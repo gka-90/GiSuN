@@ -222,7 +222,12 @@ async function processResponse(response) {
   console.debug("[GiSuN] checking an answer", text.slice(0, 60));
   setStatus(response, "checking", "GiSuN is checking the claims in this answer…");
   const citations = await collectCitations(response, container, segments, text);
-  const res = await enqueue(() => requestPipeline(text, findQuestion(container), citations));
+  // while it runs, the note counts finished checks ("9 of 15 checks done"); highlights still come at the end
+  const onProgress = ({ done, total }) => {
+    if (buildTextMap(container).text !== text) return; // the answer changed: a new check will replace this one
+    setStatus(response, "checking", progressMessage(done, total));
+  };
+  const res = await enqueue(() => requestPipeline(text, findQuestion(container), citations, onProgress));
   if (buildTextMap(container).text !== text) return; // the answer changed meanwhile; a new check is scheduled
 
   if (res.error) {
@@ -244,13 +249,32 @@ function enqueue(task) {
   return run;
 }
 
-// background.js does the POST and the polling; resolves with { result } or { error }
-function requestPipeline(text, question, citations) {
+// background.js does the POST and the polling; resolves with { result } or { error }.
+// onProgress({done, total}) is called while it runs: background.js sends "progress" messages to this tab,
+// tagged with this request's id so each note goes to the right answer.
+const progressHandlers = new Map(); // requestId -> onProgress
+let nextRequestId = 0;
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === "progress") progressHandlers.get(msg.requestId)?.(msg);
+});
+
+function requestPipeline(text, question, citations, onProgress) {
+  const requestId = `${Date.now()}-${nextRequestId++}`;
+  if (onProgress) progressHandlers.set(requestId, onProgress);
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage({ type: "pipeline", text, question, mode: deepMode, c34Mode, citations }, (res) => {
+    chrome.runtime.sendMessage({ type: "pipeline", requestId, text, question, mode: deepMode, c34Mode, citations }, (res) => {
+      progressHandlers.delete(requestId); // done (or failed): no more progress for this request
       resolve(chrome.runtime.lastError ? { error: chrome.runtime.lastError.message } : res ?? { error: "no reply" });
     });
   });
+}
+
+// The note while a check runs. done === null: the Plan agent is still choosing the checks.
+function progressMessage(done, total) {
+  if (done === null || total === null) return "GiSuN is planning the checks for this answer…";
+  if (!total) return "GiSuN found nothing that needs checking; finishing up…";
+  return `GiSuN is checking… ${done} of ${total} check${total === 1 ? "" : "s"} done`;
 }
 
 // The user's question is the closest user message before this response

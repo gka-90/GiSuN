@@ -35,7 +35,7 @@ import argparse
 import json
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
 from gisun import config, llm
@@ -159,8 +159,10 @@ def keep_only_labeled(ctx, the_plan: dict, labels: dict[str, dict]) -> None:
 
 def run(text: str, question: str = "", mode: str = "full", keep_trace: bool = True,
         force: dict[str, dict] | None = None, c34_mode: str = "strict",
-        citations: list[dict] | None = None) -> dict:
+        citations: list[dict] | None = None, on_progress=None) -> dict:
     """force: gold labels {sentence: {criterion: decision}} whose criteria must all run (evaluation).
+    on_progress: optional callback on_progress(done, total), called once the plan is known (0, total)
+    and after every finished check, so the extension can show "9 of 15 checks done" (api.py).
     c34_mode: the user's C3/C4 mode from the extension quiz (criteria.C34_MODES); evaluation uses strict.
     citations: links found in the answer, [{"url": ..., "offset": character position in text}]
     (the extension sends ChatGPT's citation chips). They feed the citation check and tell C2
@@ -211,9 +213,22 @@ def run(text: str, question: str = "", mode: str = "full", keep_trace: bool = Tr
             cid_list[:] = [c for c in cid_list if c in keep]
     results: dict[int, dict[str, dict]] = {c["claim_id"]: {} for c in ctx.claims}
 
+    # Progress for the extension's note: every planned (claim, criterion) pair is one check.
+    # A check skipped because its dependency wasn't met still counts as done, so the count ends at total.
+    total = sum(len(v) for v in the_plan["tasks"].values())
+    finished = 0
+
+    def _tick():
+        if on_progress:
+            try:
+                on_progress(finished, total)
+            except Exception:  # a broken progress callback must never break the check itself
+                pass
+    _tick()  # (0, total): the plan is known, checking starts
+
     with ThreadPoolExecutor(max_workers=config.MAX_PARALLEL_TASKS) as pool:
         for phase in PHASES:
-            jobs = []
+            jobs = {}  # future -> (claim, cid)
             for claim in ctx.claims:
                 for cid in the_plan["tasks"][claim["claim_id"]]:
                     crit = CRITERIA[cid]
@@ -221,9 +236,21 @@ def run(text: str, question: str = "", mode: str = "full", keep_trace: bool = Tr
                         continue
                     done = results[claim["claim_id"]]
                     if all(done.get(dep, {}).get("decision") in ok for dep, ok in crit["depends_on"].items()):
-                        jobs.append((claim, cid, pool.submit(_run_one, ctx, claim, cid, m)))
-            for claim, cid, fut in jobs:
+                        jobs[pool.submit(_run_one, ctx, claim, cid, m)] = (claim, cid)
+                    else:
+                        finished += 1  # skipped: its dependency's decision didn't allow it
+                        _tick()
+            # collect in the order checks finish (not submission order), so progress moves as soon as one is done
+            for fut in as_completed(jobs):
+                claim, cid = jobs[fut]
                 results[claim["claim_id"]][cid] = fut.result()
+                finished += 1
+                _tick()
+    # as_completed filled each claim's decisions in finishing order; put them back in plan order so
+    # the output is the same as before (criteria listed C1, C3, ... as planned)
+    for claim_id, decided in results.items():
+        order = the_plan["tasks"][claim_id]
+        results[claim_id] = {k: decided[k] for k in sorted(decided, key=lambda k: order.index(k) if k in order else len(order))}
 
     claims_out = []
     for claim in ctx.claims:
