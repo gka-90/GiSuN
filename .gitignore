@@ -21,3 +21,9 @@ datasets/raw/
 
 # Downloaded public datasets (large; see datasets/external/README.md)
 datasets/external/
+
+# Claude Code local config
+.claude/
+CLAUDE.md
+.pytest_cache/
+.clj-kondo/
