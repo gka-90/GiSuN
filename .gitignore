@@ -27,3 +27,4 @@ datasets/external/
 CLAUDE.md
 .pytest_cache/
 .clj-kondo/
+.venv/

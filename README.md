@@ -11,7 +11,7 @@ Built by Gideon Kobea and Suning Hong for the CS Senior Seminar at Hamilton Coll
 
 1. [What GiSuN checks](#what-gisun-checks)
 2. [What you need](#what-you-need)
-3. [Install (one time, about 15 minutes)](#install-one-time-about-15-minutes)
+3. [Install (one time, about 30 minutes)](#install-one-time-about-30-minutes)
 4. [Start GiSuN (every time)](#start-gisun-every-time)
 5. [Using GiSuN](#using-gisun)
 6. [Settings](#settings)
@@ -47,52 +47,67 @@ The strongest warning is a number that cites a source, is **not** on that page, 
 ## What you need
 
 - **Google Chrome** (or another Chromium browser: Edge, Brave, Arc).
-- **macOS, Linux or Windows** with **Python 3.11**. The commands below are for macOS. On other systems, use the same steps with your package manager.
+- **macOS, Windows or Linux** with **Python 3.11 or newer** ([download](https://www.python.org/downloads/); on Windows, tick **"Add python.exe to PATH"** in the installer).
 - **A language model** that runs on your own computer. GiSuN does not send your answers to any cloud AI service. Pick one:
   - **Laptop (simplest):** [Ollama](https://ollama.com) with a small Qwen model. You need 8 GB of RAM or more. Checks are much slower than on the HPC.
-  - **Hamilton CS HPC (faster, 10–40 seconds an answer):** see [Use the HPC model](#option-b-hamilton-hpc-model-faster).
+  - **Hamilton CS HPC (faster, 10–40 seconds an answer):** for people with a Hamilton CS HPC account; see [Option B](#option-b-hamilton-hpc-model-faster).
 
 Without a model, GiSuN still works but shows only **basic highlights** (numbers and loaded words). The full checks need a model.
 
 ---
 
-## Install (one time, about 15 minutes)
+## Install (one time, about 30 minutes)
+
+Commands go in a terminal: **Terminal** on macOS and Linux, **PowerShell** on Windows (Start menu → type "PowerShell").
 
 ### Step 1: Download GiSuN
-```bash
-git clone https://github.com/gka-90/GiSuN.git
-cd GiSuN
+On the [GitHub page](https://github.com/gka-90/GiSuN), click **Code → Download ZIP** and unzip it somewhere you'll find it again (for example, your Documents folder). Or, if you use git:
 ```
-(Or download the ZIP from GitHub and unzip it.)
+git clone https://github.com/gka-90/GiSuN.git
+```
+Then open a terminal **in the GiSuN folder**: type `cd ` (with a space), drag the folder into the terminal window, and press Enter.
 
 ### Step 2: Set up Python
-With [Miniconda](https://docs.conda.io/en/latest/miniconda.html):
-```bash
-conda create -n ai-guardrail python=3.11 -y
-conda activate ai-guardrail
-pip install -r requirements.txt
+Run these in the GiSuN folder. They create a private Python environment in a `.venv` folder inside GiSuN and install what GiSuN needs.
+
+**macOS / Linux:**
 ```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+**Windows (PowerShell):**
+```
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+(Using conda instead? Create and activate an environment with Python 3.11, then run `pip install -r requirements.txt`.)
 
 ### Step 3: Install the model (Ollama)
-```bash
-brew install ollama
-brew services start ollama
-ollama pull qwen2.5:3b      # 16 GB of RAM or more
-# or, on an 8 GB machine:
-ollama pull qwen2.5:1.5b
-```
-If you pulled `qwen2.5:1.5b`, tell GiSuN which model to use (see [Step 4](#step-4-optional-api-keys-for-official-data)): put `GISUN_MODEL=qwen2.5:1.5b` in `.env`.
+1. Download and install Ollama from **[ollama.com/download](https://ollama.com/download)** (macOS, Windows and Linux). Open it once; after that it runs in the background and starts with your computer.
+2. Download a model. In a terminal:
+   ```
+   ollama pull qwen2.5:3b
+   ```
+   On a computer with **8 GB of RAM**, use the smaller model instead: `ollama pull qwen2.5:1.5b`, and add the line `GISUN_MODEL=qwen2.5:1.5b` to a plain-text file called **`.env`** in the GiSuN folder (create it with any text editor; on Windows, make sure it isn't saved as `.env.txt`).
 
-### Step 4 (optional): API keys for official data
-GiSuN can compare numbers with official statistics. World Bank works without a key. For the other sources, get free keys and put them in a file called **`.env`** in the `GiSuN` folder:
+### Step 4: Get the API keys
+GiSuN checks numbers against official statistics. Four of those sites need a free personal key. Sign up on each one (it takes a few minutes; the keys arrive by email or on screen):
 
+| Key | Data | Sign up |
+|---|---|---|
+| `GISUN_BLS_KEY` | jobs, inflation (U.S. Bureau of Labor Statistics) | https://data.bls.gov/registrationEngine/ |
+| `GISUN_CENSUS_KEY` | population, income (U.S. Census Bureau) | https://api.census.gov/data/key_signup.html |
+| `GISUN_DATACOMMONS_KEY` | other statistics (Data Commons) | https://apikeys.datacommons.org |
+| `GISUN_FRED_KEY` | economic data (Federal Reserve Bank of St. Louis) | https://fredaccount.stlouisfed.org/apikeys |
+
+Then put them in your `.env` file in the GiSuN folder (create it with any text editor if you didn't in Step 3; on Windows, make sure it isn't saved as `.env.txt`), one per line, with your own keys after the `=`:
 ```
-GISUN_BLS_KEY=your-key          # https://data.bls.gov/registrationEngine/
-GISUN_CENSUS_KEY=your-key       # https://api.census.gov/data/key_signup.html
-GISUN_DATACOMMONS_KEY=your-key  # https://apikeys.datacommons.org
-GISUN_FRED_KEY=your-key         # https://fredaccount.stlouisfed.org/apikeys
+GISUN_BLS_KEY=paste-your-key-here
+GISUN_CENSUS_KEY=paste-your-key-here
+GISUN_DATACOMMONS_KEY=paste-your-key-here
+GISUN_FRED_KEY=paste-your-key-here
 ```
-Without keys, GiSuN uses its saved copy of official figures and checks fewer numbers. Never share or commit `.env`.
+Keys are personal: don't share your `.env` file or put it online.
 
 ### Step 5: Add the extension to Chrome
 1. Go to **`chrome://extensions`**.
@@ -104,31 +119,32 @@ Without keys, GiSuN uses its saved copy of official figures and checks fewer num
 
 ## Start GiSuN (every time)
 
-1. Make sure Ollama is running (`brew services start ollama` keeps it on after a restart).
-2. Open a terminal in the `GiSuN` folder and start the checker. **Keep this window open while you use ChatGPT:**
-   ```bash
-   conda activate ai-guardrail
-   uvicorn server:app --port 8000
-   ```
-   When it says `Application startup complete`, it's ready. To check, open http://localhost:8000/docs.
+1. Make sure **Ollama** is running. Its icon is in the menu bar (macOS) or the system tray (Windows). If it isn't, open the Ollama app.
+2. Start the checker:
+   - **macOS / Linux:** in a terminal in the GiSuN folder, run `./start.sh`
+   - **Windows:** double-click **`start.bat`** in the GiSuN folder
+
+   **Keep that window open** while you use ChatGPT. When it says `Application startup complete`, GiSuN is ready. To check, open http://localhost:8000/docs.
 3. Open (or refresh) [chatgpt.com](https://chatgpt.com).
 
-To stop GiSuN, press **Ctrl+C** in that terminal.
+To stop GiSuN, close that window or press **Ctrl+C** in it.
 
 ### Option B: Hamilton HPC model (faster)
 If you have a Hamilton CS HPC account:
 1. On the HPC, start the model: `sbatch hpc/serve_model.slurm`. Wait until its log says `Application startup complete`.
-2. On your laptop, open a tunnel and leave it running:
-   ```bash
+2. On your computer, open a tunnel in a terminal and leave it running (this works in PowerShell too):
+   ```
    ssh -N -L 8011:cs-hpc-node-6:8011 <your-username>@150.209.91.65
    ```
-3. In a second terminal, start the checker with the HPC model:
-   ```bash
-   GISUN_BACKEND=openai_compat GISUN_BASE_URL=http://localhost:8011/v1 \
-   GISUN_MODEL=Qwen/Qwen2.5-32B-Instruct-AWQ GISUN_PARALLEL=8 \
-   uvicorn server:app --port 8000
+3. Add these lines to your `.env` file. Remove them again to go back to Ollama.
    ```
-4. When you are done, stop the job on the HPC with `scancel <job id>`. The GPUs are shared.
+   GISUN_BACKEND=openai_compat
+   GISUN_BASE_URL=http://localhost:8011/v1
+   GISUN_MODEL=Qwen/Qwen2.5-32B-Instruct-AWQ
+   GISUN_PARALLEL=8
+   ```
+4. Start the checker as usual (`./start.sh` or `start.bat`).
+5. When you are done, stop the job on the HPC with `scancel <job id>`. The GPUs are shared.
 
 First-time HPC setup is in [docs/PIPELINE.md](docs/PIPELINE.md#on-the-hamilton-cs-hpc-vllm).
 
@@ -180,13 +196,14 @@ Chrome may ask you to type `allow pasting` first.
 
 | What you see | What to do |
 |---|---|
+| **`./start.sh`: permission denied** | Run `chmod +x start.sh` once, or start it with `sh start.sh`. |
 | **"The backend isn't running"**, or only a few words are highlighted | The checker isn't running. Start it ([Start GiSuN](#start-gisun-every-time), step 2) and refresh the ChatGPT tab. |
-| **"Basic rule highlights" / "agents couldn't check this answer"** | The model isn't reachable. Run `ollama list` to check Ollama is running and the model is downloaded. On the HPC, check that the tunnel is still open. The note under the answer gives the error. |
+| **"Basic rule highlights" / "agents couldn't check this answer"** | The model isn't reachable. Open the Ollama app, and run `ollama list` to check the model is downloaded. On the HPC, check that the tunnel is still open. The note under the answer gives the error. |
 | **"Checking…" for a long time** | Small laptop models are slow, and answers are checked one at a time. Switch to the faster check (see [Settings](#settings)) or use the HPC model. |
 | **Nothing happens at all** | On `chrome://extensions`, check that GiSuN is on, then click **↻** on its card and refresh ChatGPT. If the card shows **Errors**, open them. |
 | **The chat box stays locked, or the banner never appears** | ChatGPT may have changed its page layout. Please report it (see below). |
 | **Highlights stop appearing after a ChatGPT update** | Same as above: ChatGPT's page changed and GiSuN needs an update. |
-| **`pip install` fails** | Make sure the environment is active (`conda activate ai-guardrail`) and that you are using Python 3.11. |
+| **`pip install` fails** | Check your Python version with `python3 --version` (Windows: `python --version`); it must be 3.11 or newer. On Windows, if `python` isn't found, reinstall Python and tick "Add python.exe to PATH". |
 
 **Reporting a problem:** open an issue on GitHub. Include what you asked ChatGPT, what GiSuN showed, and the error from the note under the answer or from the terminal.
 
