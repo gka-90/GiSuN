@@ -228,7 +228,7 @@ Chrome may ask you to type `allow pasting` first.
 
 ## For developers
 
-- **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md):** how the checks work, evaluation results, project status and TODO, tests, code layout
+- **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md):** how the checks work, evaluation results, what was built, full list of limitations, tests, code layout
 - **[docs/PIPELINE.md](docs/PIPELINE.md):** the multi-agent pipeline, all configuration variables, HPC runs, evaluation
 - **[docs/labeling_rules.md](docs/labeling_rules.md):** the exact rule for each criterion
 - **[docs/ADDING_A_SOURCE.md](docs/ADDING_A_SOURCE.md):** how to add an official statistics source
@@ -246,7 +246,7 @@ The code, the word list (`data/bias_wordlist.json`), the series catalog (`data/s
 |---|---|
 | `datasets/external/logic/edu_all.csv`, `datasets/gold_c4_logic.json` | LOGIC: Jin et al., "Logical Fallacy Detection", Findings of EMNLP 2022, https://github.com/causalNLP/logical-fallacy |
 | the C2 rows of `datasets/gold_public_{1,2,3}.json` | QuanTemp: Venktesh et al., SIGIR 2024, https://doi.org/10.1145/3626772.3657874 |
-| the other rows of `datasets/gold_public_{1,2,3}.json` | other public datasets (sources to be listed here) |
+| the other rows of `datasets/gold_public_{1,2,3}.json` | other public datasets (individual sources not recorded) |
 | `datasets/collected/claude_2026-10-12.json`, the answer texts in `datasets/gold_answers.json` | answers written by Claude and ChatGPT to our prompts |
 | `data/stat_cache.json` | responses from the BLS, U.S. Census Bureau, FRED (Federal Reserve Bank of St. Louis), CDC (data.cdc.gov), World Bank and Data Commons APIs. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis |
 

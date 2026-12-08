@@ -200,7 +200,7 @@ that did this was removed). On 11/8/2026, 11 entries were added from the numbers
 met in our 50 Claude answers: unemployment by education (BLS), foreign-born population and the
 bachelor's-degree share (Census ACS), health spending per capita, teen birth rate and road-traffic
 death rate (World Bank), and overdose deaths, motor-vehicle deaths, births and adult obesity (Data
-Commons, variable names to be confirmed). The overall unemployment entries now exclude
+Commons). The overall unemployment entries now exclude
 education words, so "unemployment rate of college graduates" is never compared with the overall rate.
 
 ## Evaluation
@@ -209,7 +209,6 @@ education words, so "unemployment rate of college graduates" is never compared w
 | RQ1 | evaluation/evaluate.py | criterion-level accuracy / P / R / F1 |
 | RQ2 | evaluation/evaluate.py | claim risk agreement |
 | RQ3 | evaluation/run_ablation.py | full / no_judge / no_debug / task_only |
-| RQ4 | (todo) | C2 on a validation set: step 1 (measure / place / period / hedge) accuracy, then the decision |
 | baseline | evaluation/zero_tool.py | one call, no tools |
 | any run | evaluation/status_report.py | decisions per criterion and, for every 'undetermined', a reason code (C2: `c2_status`; others: decided / no_tool_call / no_evidence / weighed; plus agent_failed, prefiltered) |
 | C2 set | evaluation/datasets/c2_us_testset.py | QuanTemp claims (C2 rows of `gold_public_*.json`) the series catalog can look up -> `datasets/gold_c2_us.json` (no API call) |
@@ -257,7 +256,7 @@ actually runs on a laptop.
 - **C4** has 4 met of 447 pairs in our data -> the LOGIC set (an earlier rules-only baseline on it: P 0.71, R 0.10; that mode has since been removed).
   LOGIC's "faulty generalization" also holds slippery-slope and one-case inferences (about 10 of 50).
 
-### Results so far (4-item example set, 15 gold pairs: a smoke test, not evidence)
+### Results (4-item example set, 15 gold pairs: a smoke test, not evidence)
 Earlier `rules_only` baseline (removed since): F1 0.84, but **C2 F1 0.0** (rules can't verify numbers) and C1 misses "The 2020
 Census counted ..." (no attribution verb).
 
@@ -296,31 +295,8 @@ sentences GiSuN got wrong; `tests/test_labeling_rules.py`: guidance and rules vs
 the Plan agent's must_keep; `tests/test_c2_us_testset.py`: the
 two test-set scripts, offline.
 
-## Not done yet
-Full list with priorities: *GiSuN: open problems and proposed solutions* (Fall 2026).
-- Rerun on the HPC after the Nov 4 changes: `gold_answers.json` (normal routing),
-  `gold_public_1.json` forced, `gold_c4_logic.json` (commands in the README).
-- C2 test set: QuanTemp gives 0 claims the catalog can check; build one from the catalog's
-  measures (BLS / Census / World Bank figures with known values, some changed on purpose).
-- Labels vs labeling_rules.md: `gold_labels_combined.json` labels "...more time doesn't always mean
-  better results" and "Republicans have especially low trust" C4 met, the doc's examples say
-  not_met; "- Recovery of normal routines, schools, and jobs" (a fragment) is C6 met. Settle and
-  fix one or the other. The C5 rules list only "it is believed"; the agent also treats "is
-  considered / regarded as / allegedly" as agentless (the public labels do too): add them to the doc.
-- Spot-check the LOGIC C4 labels (slippery-slope items labeled faulty generalization).
-- Sentence splitting: 9 gold pairs on public part 1 never became a claim ("Jan. 6", "Ida B. Wells",
-  "H. pylori" split mid-sentence).
-- C2: get the free BLS, Census and Data Commons keys; fill `data/stat_cache.json` on a machine
-  with internet before HPC runs. The Data Commons calls are written from its v2 docs but not yet
-  tried with a key. The headline US median household income (CPS ASEC) is not in the catalog. (#6)
-- Label the 65 collected real ChatGPT answers (`datasets/annotation/`, see the guide), both
-  of you with written guidelines. (#9, #10)
-- RQ4: a C2 validation set: label measure / place / period / hedge and the decision per claim;
-  step 1 is the hardest part, so measure it first. (#8)
-- The Plan agent ranks nothing yet: the C2 funnel uses extract_claims' rule score. (#3)
-- Loaded language: merge a larger lexicon (e.g. Recasens et al. 2013) into data/bias_wordlist.json. (#4)
-- Extension: let the user overrule a decision and recompute with scoring.py.
-
+## Limitations
+See [DEVELOPMENT.md](DEVELOPMENT.md#limitations).
 
 ## Checking a number
 

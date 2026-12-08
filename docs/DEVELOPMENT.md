@@ -1,6 +1,6 @@
 # GiSuN: development notes
 
-Research results, project status and code layout. For installing and using GiSuN, see the [README](../README.md); for the pipeline design see [PIPELINE.md](PIPELINE.md).
+Research results, what was built, limitations and code layout. GiSuN was built for the CS Senior Seminar at Hamilton College (Fall 2026); the project is finished and no further work is planned. For installing and using GiSuN, see the [README](../README.md); for the pipeline design see [PIPELINE.md](PIPELINE.md).
 
 ## Checking a number: three steps
 
@@ -56,7 +56,7 @@ The model is Qwen2.5-32B-Instruct-AWQ served with vLLM on the Hamilton CS HPC (o
 
 When the agents can't run, `/verify` gives instant rule-only highlights (numbers and a 269-term word list) and the page says so. Design, criteria, tools and run commands are in **[PIPELINE.md](PIPELINE.md)**; labeling rules are in **[labeling_rules.md](labeling_rules.md)**.
 
-## Results so far
+## Results
 
 All runs: Qwen2.5-32B-Instruct-AWQ on the Hamilton HPC.
 
@@ -68,9 +68,8 @@ All runs: Qwen2.5-32B-Instruct-AWQ on the Hamilton HPC.
 
 **C3, C5, C6 on public sentences:** precise but conservative (precision 0.80–1.00, recall 0.21–0.32). Most misses come from the model applying a narrower definition than our rules, e.g. not counting "is generally considered" as vague attribution.
 
-## Project status
+## What was built
 
-Done:
 - Detectors: numbers and statistics (131/140 examples of *Statistic Formats for Claim Detection*), 269-term bias word list, sentence splitting, source detection (including "(Source: …)" citations and "an assessment by X").
 - Multi-agent pipeline (Plan / Task / Check / Debug / Judge) on C1–C6 with deterministic scoring, served by `/pipeline`.
 - C2 against six official sources (BLS, Census, FRED, CDC, World Bank, Data Commons; 43 series), cached, with hedge-aware tolerances and a reason code for every undecided result.
@@ -78,22 +77,34 @@ Done:
 - Extension: agent-decided highlights, details panel with the two source lines, citation / in-your-face modes, C3/C4 calibration quiz, prebunking banner, gate question.
 - Evaluation: our 50 Claude answers labeled by both of us; public test sets for C1, C2, C3, C5, C6; LOGIC set for C4; the 180-sentence C2 set.
 
-### TODO (v1.0)
-- [ ] Test the citation check on the live ChatGPT page: confirm the citation chips are `<a href>` links inside the answer (`collectCitations()` in `extension/content.js`).
-- [ ] C2: record a span of years ("during his eight years in office") as undecided instead of forcing a single-year comparison, and act on the Judge's objections.
-- [ ] C2: map measure names the agent writes differently ("car accident deaths" → motor vehicle traffic deaths); add state unemployment from BLS directly; add FRED and CDC series to the 180-sentence test set.
-- [ ] C1: reject "no source" when a citation ends the same sentence, without the current escape hatch; reword the guidance so "reference facts" isn't read as "no source needed".
-- [ ] C5: make the agent address "is considered / allegedly" phrases the detector already finds (same kind of check as C1).
-- [ ] Rerun `gold_answers.json` and public parts 2 and 3 with the current code (held-out check of the C1 changes).
-- [ ] List the sources of the non-C2 rows of `gold_public_{1,2,3}.json`.
-- [ ] Speed: one call per sentence for C3–C6, more parallel requests, show claims as they finish.
-- [ ] Replace the placeholder gate question (top of `extension/gate.js`); options page for the modes.
+## Limitations
 
-### Known limitations
+**Of the method**
 - The citation check finds a number on the cited page; it can't tell whether that number means the same thing. Pages behind a login or paywall, scanned PDFs and pages built by JavaScript can't be read ("couldn't open it").
 - C2 covers official recurring statistics only (43 series). One-off studies, polls and viral claims are outside it by design.
 - For C1 and C3–C6 the model makes the final call; the checks can reject decisions without evidence, but a model can still argue its way to the wrong answer. Only C2's comparison is decided by code.
 - ChatGPT changes its page layout often. If highlights or links stop working, check the selectors at the top of `extension/content.js`.
+
+**Of the checks**
+- C2 on real answers is narrow: of 68 numeric claims in 50 Claude answers, only 2 could be checked against an official figure. Most numbers are measures outside the catalog.
+- C2 compares one year at a time; a span of years ("during his eight years in office") is forced into a single-year comparison. Measure names the agent writes differently from the catalog ("car accident deaths" vs motor vehicle traffic deaths) are missed. State unemployment comes from Data Commons, not BLS directly.
+- C1 can still decide "no source" when a citation ends the same sentence, and may read "reference facts" as "no source needed".
+- C5 doesn't always act on "is considered / allegedly" phrases the detector already found.
+- C3, C5 and C6 are conservative: precision 0.80–1.00 but recall 0.21–0.32 on public sentences.
+- Sentence splitting breaks on some abbreviations ("Jan. 6", "H. pylori"), so those sentences are never checked.
+- The citation check was built for ChatGPT's page as of Fall 2026; a sentence with no link of its own is checked against the sources listed for the whole answer.
+
+**Of the evaluation**
+- The C1 changes were tuned on `gold_public_1.json` and not re-run on held-out sets (`gold_answers.json`, public parts 2 and 3) with the final code.
+- Some gold labels disagree with `labeling_rules.md` (a few C4 and C6 rows in `gold_labels_combined.json`), and the LOGIC C4 labels were not spot-checked.
+- The sources of the non-C2 rows of `gold_public_{1,2,3}.json` were not recorded.
+- There is no C2 validation set of real claims labeled for measure / place / period (RQ4).
+- The C3/C4 quiz was not piloted with users, and general mode has no labeled test set of its own.
+
+**Of the extension**
+- Works on chatgpt.com only, and breaks when ChatGPT changes its page (selectors at the top of `extension/content.js`).
+- Slow on a laptop model: answers are checked one at a time, and C3–C6 take one model call per claim and criterion.
+- The gate question is a fixed example (top of `extension/gate.js`), and there is no options page: settings are changed from the service worker console.
 
 ## Tests (no model needed)
 ```bash
@@ -152,10 +163,10 @@ Covers numeric detection edge cases, sentence splitting, source detection (`gisu
 │
 ├── docs/
 │   ├── PIPELINE.md              # Multi-agent pipeline: design, criteria, run, evaluation
-│   ├── DEVELOPMENT.md           # Results, status, TODO, tests, code layout (this file)
+│   ├── DEVELOPMENT.md           # Results, limitations, tests, code layout (this file)
 │   ├── ADDING_A_SOURCE.md       # How to add an official statistics source for C2
 │   ├── labeling_rules.md        # Strict per-criterion labeling rules
-│   └── C3_C4_USER_CALIBRATION.md  # Proposal: per-user calibration of C3 and C4
+│   └── C3_C4_USER_CALIBRATION.md  # The C3/C4 strictness quiz: design
 │
 ├── logs/                        # Slurm job logs (folder must exist before sbatch)
 └── .env                         # API keys (git-ignored, create it yourself; see gisun/config.py)
